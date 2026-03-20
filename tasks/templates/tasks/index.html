@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TaskFlow — Task Manager</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%230d0f14' stroke='%236ee7b7' stroke-width='4'/><polyline points='28,50 44,67 72,33' fill='none' stroke='%236ee7b7' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/></svg>"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d0f14; --surface: #151820; --card: #1c2030; --border: #252a3a;
+      --accent: #6ee7b7; --accent2: #818cf8; --accent3: #f472b6;
+      --text: #e2e8f0; --muted: #64748b; --danger: #f87171; --warn: #fbbf24;
+      --radius: 14px; --font: 'Syne', sans-serif; --mono: 'DM Mono', monospace;
+    }
+    body { background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden; }
+    body::before {
+      content:'';position:fixed;inset:0;
+      background-image:linear-gradient(rgba(110,231,183,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(110,231,183,0.03) 1px,transparent 1px);
+      background-size:40px 40px;pointer-events:none;z-index:0;
+    }
+    .orb{position:fixed;border-radius:50%;filter:blur(120px);pointer-events:none;z-index:0;opacity:0.18;}
+    .orb1{width:500px;height:500px;background:var(--accent);top:-150px;right:-150px;}
+    .orb2{width:400px;height:400px;background:var(--accent2);bottom:-100px;left:-100px;}
+
+    /* Header */
+    header{
+      position:sticky;top:0;z-index:100;
+      background:rgba(13,15,20,0.85);backdrop-filter:blur(20px);
+      border-bottom:1px solid var(--border);padding:0 32px;
+      height:64px;display:flex;align-items:center;justify-content:space-between;
+    }
+    .logo{display:flex;align-items:center;gap:10px;font-size:1.25rem;font-weight:800;letter-spacing:-0.5px;}
+    .logo-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);animation:pulse 2s ease-in-out infinite;}
+    @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.4);opacity:0.7}}
+
+    .header-right{display:flex;align-items:center;gap:12px;}
+
+    .api-badge{
+      font-family:var(--mono);font-size:0.7rem;
+      background:rgba(110,231,183,0.1);color:var(--accent);
+      border:1px solid rgba(110,231,183,0.25);padding:4px 10px;border-radius:20px;
+      display:flex;align-items:center;gap:6px;
+    }
+    .api-status{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.5s infinite;}
+
+    /* User badge */
+    .user-badge{
+      font-family:var(--mono);font-size:0.72rem;
+      background:rgba(129,140,248,0.1);color:var(--accent2);
+      border:1px solid rgba(129,140,248,0.25);padding:5px 12px;border-radius:20px;
+      display:flex;align-items:center;gap:6px;
+    }
+
+    /* Admin & Logout buttons */
+    .btn-nav{
+      font-family:var(--mono);font-size:0.72rem;padding:5px 12px;
+      border-radius:20px;border:1px solid var(--border);
+      background:transparent;color:var(--muted);cursor:pointer;
+      transition:all 0.2s;text-decoration:none;display:flex;align-items:center;gap:5px;
+    }
+    .btn-nav:hover{border-color:var(--accent);color:var(--accent);}
+    .btn-logout{border-color:rgba(248,113,113,0.3);color:var(--danger);}
+    .btn-logout:hover{background:rgba(248,113,113,0.1);border-color:var(--danger);}
+
+    /* Main */
+    main{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:40px 24px;}
+
+    /* Stats */
+    .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:32px;}
+    .stat-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;position:relative;overflow:hidden;transition:border-color 0.2s;}
+    .stat-card:hover{border-color:rgba(110,231,183,0.3);}
+    .stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+    .stat-card.total::before{background:var(--accent2);}
+    .stat-card.pending::before{background:var(--warn);}
+    .stat-card.progress::before{background:var(--accent2);}
+    .stat-card.done::before{background:var(--accent);}
+    .stat-label{font-size:0.7rem;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;}
+    .stat-value{font-size:2rem;font-weight:800;}
+    .stat-card.total .stat-value{color:var(--accent2);}
+    .stat-card.pending .stat-value{color:var(--warn);}
+    .stat-card.progress .stat-value{color:var(--accent2);}
+    .stat-card.done .stat-value{color:var(--accent);}
+
+    /* Grid */
+    .grid{display:grid;grid-template-columns:360px 1fr;gap:24px;align-items:start;}
+
+    /* Panel */
+    .panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;position:sticky;top:80px;}
+    .panel-header{padding:20px 24px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+    .panel-title{font-size:0.85rem;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:var(--muted);}
+    .panel-body{padding:20px 24px;}
+
+    /* Form */
+    .field{margin-bottom:16px;}
+    label{display:block;font-size:0.72rem;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;}
+    input,textarea,select{
+      width:100%;background:var(--surface);border:1px solid var(--border);
+      border-radius:8px;color:var(--text);font-family:var(--font);
+      font-size:0.9rem;padding:10px 14px;transition:border-color 0.2s,box-shadow 0.2s;outline:none;
+    }
+    input:focus,textarea:focus,select:focus{border-color:rgba(110,231,183,0.5);box-shadow:0 0 0 3px rgba(110,231,183,0.08);}
+    textarea{resize:vertical;min-height:80px;}
+    select option{background:var(--card);}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+
+    /* Buttons */
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;border-radius:8px;font-family:var(--font);font-size:0.88rem;font-weight:600;cursor:pointer;border:none;transition:all 0.2s;letter-spacing:0.3px;}
+    .btn-primary{background:var(--accent);color:#0d0f14;width:100%;padding:12px;}
+    .btn-primary:hover{background:#a7f3d0;transform:translateY(-1px);box-shadow:0 4px 20px rgba(110,231,183,0.3);}
+    .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted);font-size:0.78rem;padding:6px 12px;}
+    .btn-ghost:hover{border-color:var(--accent);color:var(--accent);}
+    .btn-danger{background:rgba(248,113,113,0.1);color:var(--danger);border:1px solid rgba(248,113,113,0.2);font-size:0.78rem;padding:6px 12px;}
+    .btn-danger:hover{background:rgba(248,113,113,0.2);}
+    .btn-success{background:rgba(110,231,183,0.1);color:var(--accent);border:1px solid rgba(110,231,183,0.2);font-size:0.78rem;padding:6px 12px;}
+    .btn-success:hover{background:rgba(110,231,183,0.2);}
+
+    /* Filters */
+    .filters{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;}
+    .filter-btn{font-family:var(--mono);font-size:0.72rem;padding:6px 14px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;transition:all 0.2s;text-transform:uppercase;letter-spacing:1px;}
+    .filter-btn.active{background:var(--accent);color:#0d0f14;border-color:var(--accent);font-weight:700;}
+    .filter-btn:not(.active):hover{border-color:var(--muted);color:var(--text);}
+
+    /* Search */
+    .search-bar{position:relative;margin-bottom:20px;}
+    .search-bar input{padding-left:40px;}
+    .search-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:0.9rem;}
+
+    /* Task cards */
+    .task-list{display:flex;flex-direction:column;gap:12px;max-height:620px;overflow-y:auto;padding-right:6px;padding-bottom:8px;}
+    .task-list::-webkit-scrollbar{width:4px;}
+    .task-list::-webkit-scrollbar-track{background:transparent;}
+    .task-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+    .task-list::-webkit-scrollbar-thumb:hover{background:var(--accent);}
+
+    .task-card{
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:10px;padding:16px 18px;
+      transition:all 0.2s;animation:slideIn 0.3s ease;
+      position:relative;flex-shrink:0;
+    }
+    .task-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:3px 0 0 3px;}
+    .task-card.priority-high::before{background:var(--danger);}
+    .task-card.priority-medium::before{background:var(--warn);}
+    .task-card.priority-low::before{background:var(--accent);}
+    .task-card:hover{border-color:rgba(110,231,183,0.25);transform:translateX(2px);}
+    .task-card.completed-card{opacity:0.5;}
+    .task-card.completed-card .task-title{text-decoration:line-through;}
+    @keyframes slideIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+    .task-title{font-size:0.95rem;font-weight:600;line-height:1.3;margin-bottom:6px;}
+    .task-desc{font-size:0.8rem;color:var(--muted);margin-bottom:10px;line-height:1.5;}
+    .task-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+    .task-date{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+
+    /* Badges */
+    .badge{font-family:var(--mono);font-size:0.65rem;padding:3px 9px;border-radius:20px;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;}
+    .badge-pending{background:rgba(251,191,36,0.12);color:var(--warn);border:1px solid rgba(251,191,36,0.25);}
+    .badge-in_progress{background:rgba(129,140,248,0.12);color:var(--accent2);border:1px solid rgba(129,140,248,0.25);}
+    .badge-completed{background:rgba(110,231,183,0.12);color:var(--accent);border:1px solid rgba(110,231,183,0.25);}
+    .badge-high{background:rgba(248,113,113,0.12);color:var(--danger);border:1px solid rgba(248,113,113,0.25);}
+    .badge-medium{background:rgba(251,191,36,0.12);color:var(--warn);border:1px solid rgba(251,191,36,0.25);}
+    .badge-low{background:rgba(110,231,183,0.12);color:var(--accent);border:1px solid rgba(110,231,183,0.25);}
+
+    .due-date{font-family:var(--mono);font-size:0.68rem;color:var(--muted);}
+    .task-actions{display:flex;gap:8px;}
+
+    /* Empty */
+    .empty{text-align:center;padding:60px 20px;color:var(--muted);}
+    .empty-icon{font-size:3rem;margin-bottom:12px;opacity:0.4;}
+    .empty-text{font-size:0.9rem;}
+
+    /* Toast */
+    .toast-container{position:fixed;bottom:24px;right:24px;z-index:999;display:flex;flex-direction:column;gap:8px;}
+    .toast{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 18px;font-size:0.85rem;font-weight:500;animation:toastIn 0.3s ease;display:flex;align-items:center;gap:10px;box-shadow:0 8px 32px rgba(0,0,0,0.4);max-width:320px;}
+    @keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+    .toast.success{border-left:3px solid var(--accent);}
+    .toast.error{border-left:3px solid var(--danger);}
+    .toast.info{border-left:3px solid var(--accent2);}
+
+    .loader{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block;}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    @media(max-width:768px){.grid{grid-template-columns:1fr;}.stats-row{grid-template-columns:repeat(2,1fr);}.header-right{gap:6px;}}
+  </style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<header>
+  <div class="logo"><div class="logo-dot"></div>TaskFlow</div>
+  <div class="header-right">
+    <div class="api-badge"><div class="api-status"></div>REST API</div>
+    <div class="user-badge">👤 <span id="nav-username">...</span></div>
+    <a href="/admin/" target="_blank" class="btn-nav">🔐 Admin</a>
+    <button class="btn-nav btn-logout" onclick="logout()">🚪 Logout</button>
+  </div>
+</header>
+
+<main>
+  <div class="stats-row">
+    <div class="stat-card total">  <div class="stat-label">Total Tasks</div><div class="stat-value" id="stat-total">0</div></div>
+    <div class="stat-card pending"><div class="stat-label">Pending</div>    <div class="stat-value" id="stat-pending">0</div></div>
+    <div class="stat-card progress"><div class="stat-label">In Progress</div><div class="stat-value" id="stat-progress">0</div></div>
+    <div class="stat-card done">   <div class="stat-label">Completed</div>  <div class="stat-value" id="stat-done">0</div></div>
+  </div>
+
+  <div class="grid">
+    <!-- Form Panel -->
+    <div>
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title" id="form-panel-title">➕ New Task</div></div>
+        <div class="panel-body">
+          <div class="field"><label>Title *</label><input type="text" id="f-title" placeholder="What needs to be done?"/></div>
+          <div class="field"><label>Description</label><textarea id="f-desc" placeholder="Add details..."></textarea></div>
+          <div class="row">
+            <div class="field"><label>Priority</label>
+              <select id="f-priority">
+                <option value="low">🟢 Low</option>
+                <option value="medium" selected>🟡 Medium</option>
+                <option value="high">🔴 High</option>
+              </select>
+            </div>
+            <div class="field"><label>Status</label>
+              <select id="f-status">
+                <option value="pending">Pending</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label>Due Date</label><input type="date" id="f-due"/></div>
+          <input type="hidden" id="f-edit-id" value=""/>
+          <button class="btn btn-primary" onclick="submitForm()"><span id="form-btn-text">Create Task</span></button>
+          <button class="btn btn-ghost" id="cancel-edit-btn" style="width:100%;margin-top:8px;display:none;" onclick="cancelEdit()">Cancel Edit</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Task List Panel -->
+    <div>
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">📋 My Tasks</div></div>
+        <div class="panel-body">
+          <div class="search-bar">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="search-input" placeholder="Search tasks..." oninput="renderTasks()"/>
+          </div>
+          <div class="filters">
+            <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+            <button class="filter-btn" onclick="setFilter('pending',this)">Pending</button>
+            <button class="filter-btn" onclick="setFilter('in_progress',this)">In Progress</button>
+            <button class="filter-btn" onclick="setFilter('completed',this)">Completed</button>
+            <button class="filter-btn" onclick="setFilter('high',this)">🔴 High</button>
+            <button class="filter-btn" onclick="setFilter('medium',this)">🟡 Medium</button>
+            <button class="filter-btn" onclick="setFilter('low',this)">🟢 Low</button>
+          </div>
+          <div id="task-list" class="task-list">
+            <div class="empty"><div class="loader"></div><div class="empty-text" style="margin-top:12px">Loading tasks...</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast-container" id="toasts"></div>
+
+<script>
+  const API = 'http://127.0.0.1:8000/api/tasks';
+  let allTasks = [];
+  let currentFilter = 'all';
+
+  // ── Auth Guard ───────────────────────────────────────────────
+  const token    = localStorage.getItem('access_token');
+  const username = localStorage.getItem('username') || 'User';
+
+  if (!token) {
+    window.location.href = '/login/';
+  }
+
+  document.getElementById('nav-username').textContent = username;
+
+  function authHeaders() {
+    return {
+      'Content-Type':  'application/json',
+      'Authorization': `Bearer ${token}`
+    };
+  }
+
+  function logout() {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('username');
+    window.location.href = '/login/';
+  }
+
+  // ── API Calls ────────────────────────────────────────────────
+  async function fetchTasks() {
+    try {
+      const res = await fetch(`${API}/`, { headers: authHeaders() });
+      if (res.status === 401) { logout(); return; }
+      if (!res.ok) throw new Error('API error');
+      const data = await res.json();
+      allTasks = Array.isArray(data) ? data : (data.results || []);
+      updateStats();
+      renderTasks();
+    } catch (e) {
+      showToast('Cannot connect to Django API.', 'error');
+      document.getElementById('task-list').innerHTML = `
+        <div class="empty"><div class="empty-icon">⚠️</div>
+        <div class="empty-text">API offline. Run: python manage.py runserver</div></div>`;
+    }
+  }
+
+  async function createTask(data) {
+    const res = await fetch(`${API}/`, { method:'POST', headers:authHeaders(), body:JSON.stringify(data) });
+    if (res.status === 401) { logout(); return; }
+    if (!res.ok) { const err = await res.json(); throw new Error(Object.values(err).flat().join(' ')); }
+    return res.json();
+  }
+
+  async function updateTask(id, data) {
+    const res = await fetch(`${API}/${id}/`, { method:'PATCH', headers:authHeaders(), body:JSON.stringify(data) });
+    if (res.status === 401) { logout(); return; }
+    if (!res.ok) { const err = await res.json(); throw new Error(Object.values(err).flat().join(' ')); }
+    return res.json();
+  }
+
+  async function deleteTask(id) {
+    const res = await fetch(`${API}/${id}/`, { method:'DELETE', headers:authHeaders() });
+    if (res.status === 401) { logout(); return; }
+    if (!res.ok) throw new Error('Delete failed');
+  }
+
+  async function markComplete(id) {
+    const res = await fetch(`${API}/${id}/mark-complete/`, { method:'PATCH', headers:authHeaders() });
+    if (res.status === 401) { logout(); return; }
+    if (!res.ok) throw new Error('Failed');
+    return res.json();
+  }
+
+  // ── Form ─────────────────────────────────────────────────────
+  async function submitForm() {
+    const editId = document.getElementById('f-edit-id').value;
+    const title  = document.getElementById('f-title').value.trim();
+    if (!title) { showToast('Title is required!', 'error'); return; }
+
+    const payload = {
+      title,
+      description: document.getElementById('f-desc').value.trim(),
+      priority:    document.getElementById('f-priority').value,
+      status:      document.getElementById('f-status').value,
+      due_date:    document.getElementById('f-due').value || null,
+    };
+
+    const btn = document.getElementById('form-btn-text');
+    btn.innerHTML = '<span class="loader"></span>';
+
+    try {
+      if (editId) { await updateTask(editId, payload); showToast('Task updated!','success'); cancelEdit(); }
+      else        { await createTask(payload);          showToast('Task created!','success'); resetForm();  }
+      await fetchTasks();
+    } catch(e) {
+      showToast(e.message, 'error');
+    } finally {
+      btn.textContent = editId ? 'Update Task' : 'Create Task';
+    }
+  }
+
+  function resetForm() {
+    ['f-title','f-desc','f-due'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('f-priority').value = 'medium';
+    document.getElementById('f-status').value   = 'pending';
+    document.getElementById('f-edit-id').value  = '';
+  }
+
+  function loadEdit(task) {
+    document.getElementById('f-edit-id').value  = task.id;
+    document.getElementById('f-title').value    = task.title;
+    document.getElementById('f-desc').value     = task.description || '';
+    document.getElementById('f-priority').value = task.priority;
+    document.getElementById('f-status').value   = task.status;
+    document.getElementById('f-due').value      = task.due_date || '';
+    document.getElementById('form-panel-title').textContent  = '✏️ Edit Task';
+    document.getElementById('form-btn-text').textContent     = 'Update Task';
+    document.getElementById('cancel-edit-btn').style.display = 'block';
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  function cancelEdit() {
+    resetForm();
+    document.getElementById('form-panel-title').textContent  = '➕ New Task';
+    document.getElementById('form-btn-text').textContent     = 'Create Task';
+    document.getElementById('cancel-edit-btn').style.display = 'none';
+  }
+
+  // ── Render ───────────────────────────────────────────────────
+  function updateStats() {
+    document.getElementById('stat-total').textContent    = allTasks.length;
+    document.getElementById('stat-pending').textContent  = allTasks.filter(t=>t.status==='pending').length;
+    document.getElementById('stat-progress').textContent = allTasks.filter(t=>t.status==='in_progress').length;
+    document.getElementById('stat-done').textContent     = allTasks.filter(t=>t.status==='completed').length;
+  }
+
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    renderTasks();
+  }
+
+  function renderTasks() {
+    const query = document.getElementById('search-input').value.toLowerCase();
+    const tasks = allTasks.filter(t => {
+      const matchSearch = t.title.toLowerCase().includes(query) || (t.description||'').toLowerCase().includes(query);
+      const matchFilter =
+        currentFilter==='all'    ? true :
+        currentFilter==='high'   ? t.priority==='high'   :
+        currentFilter==='medium' ? t.priority==='medium' :
+        currentFilter==='low'    ? t.priority==='low'    :
+        t.status===currentFilter;
+      return matchSearch && matchFilter;
+    });
+
+    const list = document.getElementById('task-list');
+    if (!tasks.length) {
+      list.innerHTML = `<div class="empty"><div class="empty-icon">📭</div><div class="empty-text">No tasks found</div></div>`;
+      return;
+    }
+
+    list.innerHTML = tasks.map(task => `
+      <div class="task-card priority-${task.priority} ${task.status==='completed'?'completed-card':''}">
+        <div class="task-title">${escHtml(task.title)}</div>
+        ${task.description ? `<div class="task-desc">${escHtml(task.description)}</div>` : ''}
+        <div class="task-meta">
+          <span class="badge badge-${task.status}">${task.status.replace('_',' ')}</span>
+          <span class="badge badge-${task.priority}">${task.priority}</span>
+        </div>
+        <div class="task-date">
+          <span class="due-date">📅 Due: ${task.due_date ? formatDate(task.due_date) : 'Not set'}</span>
+          <span class="due-date">🕐 ${new Date(task.created_at).toLocaleDateString('en-IN')}</span>
+        </div>
+        <div class="task-actions">
+          ${task.status!=='completed' ? `<button class="btn btn-success" onclick="handleMarkComplete(${task.id})">✓ Complete</button>` : ''}
+          <button class="btn btn-ghost"  onclick="loadEdit(${JSON.stringify(task).replace(/"/g,'&quot;')})">✏️ Edit</button>
+          <button class="btn btn-danger" onclick="handleDelete(${task.id})">🗑 Delete</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function handleDelete(id) {
+    if (!confirm('Delete this task?')) return;
+    try { await deleteTask(id); showToast('Task deleted','info'); await fetchTasks(); }
+    catch(e) { showToast(e.message,'error'); }
+  }
+
+  async function handleMarkComplete(id) {
+    try { await markComplete(id); showToast('Task completed! 🎉','success'); await fetchTasks(); }
+    catch(e) { showToast(e.message,'error'); }
+  }
+
+  // ── Utils ────────────────────────────────────────────────────
+  function formatDate(d) {
+    return new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  }
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function showToast(msg, type='info') {
+    const icons = {success:'✅',error:'❌',info:'ℹ️'};
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.innerHTML = `<span>${icons[type]}</span><span>${msg}</span>`;
+    document.getElementById('toasts').appendChild(t);
+    setTimeout(()=>t.remove(), 4000);
+  }
+
+  // Init
+  fetchTasks();
+  setInterval(fetchTasks, 30000);
+</script>
+</body>
+</html>
